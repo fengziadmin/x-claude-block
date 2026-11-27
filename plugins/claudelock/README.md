@@ -1,5 +1,7 @@
 # ClaudeLock for Claude Code
 
+> For the one-command installer that configures Claude Code, Claude Desktop, and login startup together, see the repository README. This page documents the Claude Code plugin flow.
+
 ClaudeLock checks your network exit before a protected Claude Code session connects. The default policy allows Canadian exits. Install Claude Code 2.1.332 or later and Python 3.9 or later, then run the command for your system.
 
 **macOS**

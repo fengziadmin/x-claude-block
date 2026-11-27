@@ -4,72 +4,68 @@
 
 ClaudeLock 在本机运行一个出口校验代理。Claude 的请求只有从符合策略的网络出口发出时才放行；出口不符或无法确认时直接阻断（fail-closed）。默认只允许加拿大（`CA`）。
 
-- **Claude Code**：安装插件，用 `start` / `launch`。
-- **Claude Desktop**：不装插件，启动同一个 guard，再设置系统代理。
+## 安装（一次性）
 
-## Claude Code
+需要 Python 3.9+。安装完成后，直接打开 Claude Code 或 Claude Desktop 即可，不需要再执行 `start` / `launch`。
 
-### 安装
-
-需要 Claude Code 2.1.332+ 和 Python 3.9+。任选一条：
+**macOS**
 
 ```sh
-# macOS
-claude plugin install claudelock --marketplace fengziadmin/x-claude-block --config python=python3
+git clone https://github.com/fengziadmin/x-claude-block.git
+cd x-claude-block
+./install.sh
 ```
+
+**Windows 10 / 11**（PowerShell）
 
 ```powershell
-# Windows PowerShell（需要原生 claude.exe）
-claude plugin install claudelock --marketplace fengziadmin/x-claude-block --config python=python.exe
+git clone https://github.com/fengziadmin/x-claude-block.git
+cd x-claude-block
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-### 运行
+安装脚本会自动完成：
 
-1. 新开一个 Claude Code 会话，输入 `/claudelock:setup`，复制它给出的两条命令。
-2. 在普通终端运行第一条 `start`，等它显示「当前网络已通过锁定校验」。
-3. 在项目目录运行第二条 `launch`。之后每次新会话只重复这一步。
+- 安装 `claudelock` 命令；
+- 配置 Claude Code 的代理和 `PreToolUse` hook；
+- 安装登录自启，guard 开机自动运行；
+- 启动 guard 并等待第一次出口校验；
+- 把系统 HTTP/HTTPS 代理指向 `127.0.0.1:8787`（Claude Desktop 使用）。
 
-停止：退出 Claude，把第一条命令里的 `start` 换成 `stop`。看板：<http://127.0.0.1:8788/>。
+macOS 在设置系统代理时会提示一次管理员密码。如果不想改系统代理，或只用 Claude Code：
 
-说明：
+```sh
+./install.sh --no-desktop
+```
 
-- `start` 是全局的，只跑一次；关掉终端 guard 也不会停。
-- `launch` 只在出口校验通过时启动 Claude，否则拒绝并返回 `2`。
-- 命令里是 setup 输出的真实路径，不要原样粘贴 `${CLAUDE_PLUGIN_ROOT}`。
+之后需要时再运行 `claudelock desktop on`。
 
-## Claude Desktop
+`install.sh` 只负责把 `claudelock` 命令装好，并执行一次 `claudelock install`。以后升级、修复或重新配置，直接运行 `claudelock install`。
 
-Claude Desktop 不能使用 `launch`，也不需要插件；它走系统代理（同样需要 Python 3.9+）。
+如果提示 `claudelock: command not found`：用 `~/.local/bin/claudelock`，或把 `~/.local/bin` 加入 PATH 后重开终端。
 
-1. 启动 guard：
-   - 装过 Claude Code 插件：运行 `/claudelock:setup` 的第一条 `start`。
-   - 只用 Desktop：克隆仓库后启动（不需要安装）：
-     ```sh
-     git clone https://github.com/fengziadmin/x-claude-block.git
-     cd x-claude-block
-     python3 -I plugins/claudelock/entry.py start
-     ```
-     Windows 用 `python.exe -I "plugins\claudelock\entry.py" start`。
-2. 把系统 HTTP/HTTPS 代理设为 `127.0.0.1:8787`：
-   - macOS：在仓库目录运行 `./scripts/system-proxy.sh on --apply`；或在「系统设置 → 网络 → Wi-Fi/以太网 → 详细信息 → 代理」里手动填写。
-   - Windows：设置 → 网络和 Internet → 代理 → 手动设置代理，地址 `127.0.0.1`，端口 `8787`。
-3. 完全退出并重新打开 Claude Desktop，看看板的「放行请求」是否增加。
+## 日常使用
 
-停止：先退出 Claude Desktop，再关闭系统代理（macOS 用 `./scripts/system-proxy.sh off --apply`，Windows 在设置里关闭；手动设置的也手动关掉），最后把启动命令里的 `start` 换成 `stop`。
+- 打开 Claude Code 或 Claude Desktop 就能用；guard 已在后台运行。
+- 看板：<http://127.0.0.1:8788/>
+- 查看状态：`claudelock status`
+- 查看/开关 Desktop 系统代理：`claudelock desktop status|on|off`
+- 修复或更新：重新运行 `claudelock install`（会重启 guard）
+- 临时停止 guard：`claudelock stop`；再次启动：`claudelock start`
+- 卸载集成：`claudelock uninstall`（恢复系统代理、移除登录自启和 Claude Code 配置）
 
-> 系统代理是全局的：所有遵循系统代理的应用都会走 ClaudeLock。如果 Desktop 仍直连，可尝试用 `--proxy-server=http://127.0.0.1:8787` 启动它。
+## 配置
 
-## 状态与配置
+配置文件（首次安装自动生成）：
 
-- 把启动命令里的 `start` 换成 `status` 查看状态；`doctor` 可诊断出口、DNS 和策略。
-- `OK` 放行；`BLOCK` 出口不符；`VERIFY` 首次校验中；`PAUSED` / `DISARMED` 仍然全部阻断。
-- 配置文件：macOS `~/.claudelock/config.json`，Windows `%USERPROFILE%\.claudelock\config.json`。默认只允许 `CA`，修改后 `stop` / `start` 生效。
-- 看板上的上锁、暂停、恢复需要 `~/.claudelock/control.token` 里的令牌；查看状态不需要。
-- 完整配置字段见 [`config/config.example.json`](config/config.example.json)。
+- macOS：`~/.claudelock/config.json`
+- Windows：`%USERPROFILE%\.claudelock\config.json`
+
+默认只允许 `CA`。修改 `expected.countries` 后执行 `claudelock stop && claudelock start` 生效；`claudelock doctor` 可以查看当前出口、ASN、DNS 和每一项判定的原因。完整字段见 [`config/config.example.json`](config/config.example.json)。
 
 ## 常见问题
 
-- **`launch` 被拒绝**：看提示里的原因，通常是出口不符或第一次校验还没完成。
-- **Claude Desktop 仍直连**：确认系统代理已开启并重启过 Desktop；看板计数一直是 0 就说明没走代理。
-- **端口被占用**：改 `~/.claudelock/config.json` 里的 `proxy.port` / `control.port`，重启 guard；Desktop 的系统代理端口也要同步改。
-- **插件升级后命令失效**：重新运行 `/claudelock:setup`，用新的路径替换旧命令。
+- **安装时要求管理员密码**：macOS 设置系统代理需要；用 `--no-desktop` 可跳过。
+- **Claude Desktop 仍然直连**：`claudelock desktop status` 确认代理已指向 `127.0.0.1:8787`，然后完全退出并重启 Claude Desktop。仍不行可试 `open -a Claude --args --proxy-server=http://127.0.0.1:8787`。
+- **当前网络不是默认的 CA**：安装仍会完成，但 Claude 会被阻断。连接正确的网络，或修改配置后重启 guard。
+- **Windows 找不到 `claudelock`**：重新打开 PowerShell；脚本会把 `~/.local/bin` 加入用户 PATH。

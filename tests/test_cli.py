@@ -55,7 +55,8 @@ class CliTest(unittest.TestCase):
     def test_install_dry_run_does_not_write(self):
         claude_dir = os.path.join(self.tmp, "claude")
         os.makedirs(claude_dir)
-        result = self.run_cli("install", "--claude-dir", claude_dir, "--bin-dir", os.path.join(self.tmp, "bin"))
+        self.env["CLAUDE_CONFIG_DIR"] = claude_dir
+        result = self.run_cli("install", "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("预演", result.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "config.json")))

@@ -1,6 +1,6 @@
 {
   "name": "claudelock",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Check network tools against the ClaudeLock proxy and inspect the local guard.",
   "author": {
     "name": "ClaudeLock"

@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import __version__, integrations, netstate, policy, util
+from . import __version__, autostart, desktop, installer, integrations, netstate, policy, util
 from .config import Config, ConfigError
 from .probes import run_probes
 from .server import GuardServer, guard_lock, log_path, pid_path, read_pid, setup_logging
@@ -176,6 +176,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             server = GuardServer(cfg, _config_path(args), token=token, persist=True)
             return server.run_forever()
     except RuntimeError as exc:
+        if _health_ok(cfg):
+            print("ClaudeLock 已在运行")
+            return 0
         print(C.red("启动失败：%s" % exc), file=sys.stderr)
         return 1
 
@@ -302,7 +305,7 @@ def cmd_start(args: argparse.Namespace) -> int:
     state = snap.get("state")
     if state == "ok":
         print(C.green("  当前网络已通过锁定校验：%s" % (verdict.get("reason") or "")))
-        print("  下一步：Claude Code 在项目目录运行 launch；Claude Desktop 把系统代理设为 %s。" % cfg.proxy_url)
+        print("  下一步：直接打开 Claude Code 或 Claude Desktop；如果还没运行过 claudelock install，先运行它。")
     elif state == "blocked":
         print(C.yellow("  已启动，但当前网络不满足锁定策略：%s" % (verdict.get("reason") or "")))
         print("  launch 会拒绝启动 Claude。修正网络或 ~/.claudelock/config.json 后重启 guard。")
@@ -715,29 +718,65 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 2
 
 
-def cmd_install(args: argparse.Namespace) -> int:
-    if not args.apply and not os.path.exists(_config_path(args)):
-        cfg = Config()
-    else:
-        cfg = _load_cfg(args, create=args.apply)
+def _health_ok(cfg: Config) -> bool:
     try:
-        result = integrations.install(
+        _, health = _api(cfg.control_url, "GET", "/health", timeout=3.0)
+        return bool(health.get("ok"))
+    except ApiError:
+        return False
+
+
+def cmd_install(args: argparse.Namespace) -> int:
+    try:
+        cfg = _load_cfg(args, create=not args.dry_run)
+    except ConfigError:
+        cfg = Config()
+    if args.dry_run:
+        print(C.bold("ClaudeLock 安装预演（不会修改系统）"))
+        for key, text in installer.install(cfg, _config_path(args), dry_run=True)["plan"].items():
+            print("  - %s: %s" % (key, text))
+        return 0
+    print(C.bold("ClaudeLock 安装"))
+    try:
+        result = installer.install(
             cfg,
-            apply=args.apply,
-            claude_dir=args.claude_dir,
-            bin_dir=args.bin_dir,
+            _config_path(args),
+            desktop_enabled=not args.no_desktop,
+            claude_code=not args.no_claude_code,
+            autostart_enabled=not args.no_autostart,
             force=args.force,
         )
     except integrations.IntegrationError as exc:
         print(C.red(str(exc)), file=sys.stderr)
         return 1
-    print(integrations.describe_plan(result))
-    if result.get("applied"):
-        print(C.green("\n已写入。备份: %s" % result.get("backup")))
-        print("请重启 Claude Code，并使用 %s 启动（或确认 settings.json 的 env 已生效）。" % result["wrapper"])
-        print("PATH 提示: 确保 %s 在 PATH 中。" % os.path.dirname(result["wrapper"]))
+    except installer.InstallError as exc:
+        print(C.red(str(exc)), file=sys.stderr)
+        return 1
+    print("  Claude Code: %s" % ("已配置" if result.get("claude_code") else "已跳过"))
+    print("  开机启动:  %s" % ("已安装" if result.get("autostart") else "未安装（本次已手动启动 guard）"))
+    guard = result.get("guard") or {}
+    if guard.get("ok"):
+        print("  guard:     运行中，%s" % (guard.get("reason") or ""))
     else:
-        print("\n这是预演（未写入）。加 --apply 执行。")
+        print("  guard:     运行中，但当前网络未通过校验：%s" % (guard.get("reason") or "未知"))
+    if result.get("desktop"):
+        print("  Claude Desktop: 系统代理已指向 %s" % cfg.proxy_url)
+    elif result.get("desktop_error"):
+        print(C.yellow("  Claude Desktop: 系统代理设置失败（%s）" % result["desktop_error"]))
+    elif result.get("desktop_skipped"):
+        print(C.yellow("  Claude Desktop: 未设置系统代理（%s）" % result["desktop_skipped"]))
+    elif args.no_desktop:
+        print("  Claude Desktop: 已跳过（--no-desktop）")
+    for warning in result.get("warnings") or []:
+        print(C.yellow("  注意: " + warning))
+    if result.get("guard_error"):
+        print(C.red("\n安装未完成：%s" % result["guard_error"]))
+        return 1
+    if guard.get("ok"):
+        print(C.green("\n安装完成。直接打开 Claude Code 或 Claude Desktop 即可。"))
+    else:
+        print(C.yellow("\n安装完成，但当前出口不符合锁定策略；Claude 会被阻断。"))
+        print("  修正网络或 ~/.claudelock/config.json 后运行 claudelock status。")
     return 0
 
 
@@ -746,27 +785,61 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         cfg = _load_cfg(args, create=False)
     except ConfigError:
         cfg = None
+    if args.dry_run:
+        print(C.bold("ClaudeLock 卸载预演（不会修改系统）"))
+        for key, text in installer.uninstall(cfg, dry_run=True)["plan"].items():
+            print("  - %s: %s" % (key, text))
+        return 0
     try:
-        result = integrations.uninstall(
-            apply=args.apply,
-            claude_dir=args.claude_dir,
-            bin_dir=args.bin_dir,
+        result = installer.uninstall(
+            cfg,
+            desktop_enabled=not args.no_desktop,
+            claude_code=not args.no_claude_code,
+            autostart_enabled=not args.no_autostart,
             purge=args.purge,
-            cfg=cfg,
         )
-    except integrations.IntegrationError as exc:
+    except Exception as exc:  # noqa: BLE001
+        print(C.red("卸载失败：%s" % exc), file=sys.stderr)
+        return 1
+    print(C.green("ClaudeLock 已卸载"))
+    for warning in result.get("warnings") or []:
+        print(C.yellow("  注意: " + warning))
+    if args.purge:
+        print("  已移除 claude-locked 与 hook 启动器")
+    print("  如已关闭 Claude Desktop 的系统代理，可重新打开。")
+    return 0
+
+
+def cmd_desktop(args: argparse.Namespace) -> int:
+    try:
+        cfg = _load_cfg(args, create=False)
+    except ConfigError:
+        cfg = Config()
+    try:
+        if args.action == "status":
+            state = desktop.status(cfg)
+            print("系统代理（guard: %s）" % cfg.proxy_url)
+            if state["platform"] == "darwin":
+                for service, info in state["services"].items():
+                    web = info["web"]
+                    mark = "✓" if service in state["pointing_to_guard"] else " "
+                    print("  %s %-20s %s:%s" % (mark, service, web.get("server") or "-", web.get("port") or 0))
+            else:
+                print("  ProxyEnable=%s ProxyServer=%s" % (state["values"].get("ProxyEnable"), state["values"].get("ProxyServer")))
+            return 0
+        if args.action == "on":
+            if _health_ok(cfg) is not True:
+                print(C.red("guard 未就绪或当前网络未通过校验，先运行 claudelock status"), file=sys.stderr)
+                return 2
+            desktop.enable(cfg)
+            print(C.green("系统代理已指向 %s；重启 Claude Desktop 生效。" % cfg.proxy_url))
+            return 0
+        desktop.disable(cfg)
+        print(C.green("系统代理已关闭或恢复。"))
+        return 0
+    except desktop.DesktopError as exc:
         print(C.red(str(exc)), file=sys.stderr)
         return 1
-    print("将移除 Claude Code 集成：")
-    print("  env: %s" % (", ".join(result["removed_env"]) or "无"))
-    print("  hook: %d 条" % result["removed_hooks"])
-    if args.purge:
-        print("  purge: 删除 claude-locked 与 hook 启动器")
-    if result.get("applied"):
-        print(C.green("已移除。备份: %s" % result.get("backup")))
-    else:
-        print("这是预演（未写入）。加 --apply 执行。")
-    return 0
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
@@ -840,19 +913,27 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("env", parents=[common], help="打印代理环境变量")
     p.set_defaults(func=cmd_env)
 
-    p = sub.add_parser("install", parents=[common], help="安装 Claude Code 集成（默认预演）")
-    p.add_argument("--apply", action="store_true", help="实际写入")
+    p = sub.add_parser("install", parents=[common], help="一键安装 Claude Code + Claude Desktop 并启动 guard")
+    p.add_argument("--dry-run", action="store_true", help="只显示计划，不修改系统")
+    p.add_argument("--no-desktop", action="store_true", help="不设置 Claude Desktop 的系统代理")
+    p.add_argument("--no-claude-code", action="store_true", help="不修改 Claude Code 配置")
+    p.add_argument("--no-autostart", action="store_true", help="不安装登录启动项")
     p.add_argument("--force", action="store_true", help="覆盖冲突的 env 值")
-    p.add_argument("--claude-dir", help="Claude 配置目录（默认 ~/.claude）")
-    p.add_argument("--bin-dir", help="claude-locked 安装目录（默认 ~/.local/bin）")
+    p.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_install)
 
-    p = sub.add_parser("uninstall", parents=[common], help="移除 Claude Code 集成")
-    p.add_argument("--apply", action="store_true", help="实际写入")
+    p = sub.add_parser("uninstall", parents=[common], help="卸载 Claude Code / Desktop / 开机启动")
+    p.add_argument("--dry-run", action="store_true", help="只显示计划，不修改系统")
+    p.add_argument("--no-desktop", action="store_true", help="不恢复系统代理")
+    p.add_argument("--no-claude-code", action="store_true", help="不移除 Claude Code 配置")
+    p.add_argument("--no-autostart", action="store_true", help="不移除登录启动项")
     p.add_argument("--purge", action="store_true", help="同时删除 claude-locked 和 hook 启动器")
-    p.add_argument("--claude-dir", help="Claude 配置目录（默认 ~/.claude）")
-    p.add_argument("--bin-dir", help="claude-locked 安装目录")
+    p.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
     p.set_defaults(func=cmd_uninstall)
+
+    p = sub.add_parser("desktop", parents=[common], help="管理 Claude Desktop 的系统代理")
+    p.add_argument("action", choices=["on", "off", "status"])
+    p.set_defaults(func=cmd_desktop)
 
     p = sub.add_parser("simulate", parents=[common], help="离线演练 Canada 专线故障切换到中国 IP")
     p.set_defaults(func=cmd_simulate)
