@@ -35,7 +35,10 @@ irm https://raw.githubusercontent.com/fengziadmin/x-claude-block/main/install.ps
 macOS 在设置系统代理时会提示一次管理员密码。如果不想改系统代理，或只用 Claude Code：
 
 ```sh
+# 已 clone 仓库
 ./install.sh --no-desktop
+# 或直接用一行安装
+curl -fsSL https://raw.githubusercontent.com/fengziadmin/x-claude-block/main/install.sh | sh -s -- --no-desktop
 ```
 
 之后需要时再运行 `claudelock desktop on`。
