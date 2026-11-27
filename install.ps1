@@ -1,10 +1,18 @@
 # One-shot installer for native Windows PowerShell.
+#   irm https://raw.githubusercontent.com/fengziadmin/x-claude-block/main/install.ps1 | iex
+# or:
 #   git clone https://github.com/fengziadmin/x-claude-block.git
 #   cd x-claude-block
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
 $ErrorActionPreference = "Stop"
 
-$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Root = $PSScriptRoot
+if (-not $Root -or -not (Test-Path (Join-Path $Root "plugins\claudelock"))) {
+    $temp = Join-Path $env:TEMP ("claudelock-" + [guid]::NewGuid().ToString("N"))
+    git clone --depth 1 https://github.com/fengziadmin/x-claude-block.git $temp
+    $Root = $temp
+}
+
 $Dest = Join-Path $HOME ".claudelock\app"
 $Bin = Join-Path $HOME ".local\bin"
 $Python = (Get-Command python.exe -ErrorAction Stop).Source

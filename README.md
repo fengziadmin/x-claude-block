@@ -4,25 +4,25 @@
 
 ClaudeLock 在本机运行一个出口校验代理。Claude 的请求只有从符合策略的网络出口发出时才放行；出口不符或无法确认时直接阻断（fail-closed）。默认只允许加拿大（`CA`）。
 
-## 安装（一次性）
+## 一句话安装
 
-需要 Python 3.9+。安装完成后，直接打开 Claude Code 或 Claude Desktop 即可，不需要再执行 `start` / `launch`。
-
-**macOS**
+macOS（终端复制一行）：
 
 ```sh
-git clone https://github.com/fengziadmin/x-claude-block.git
-cd x-claude-block
-./install.sh
+curl -fsSL https://raw.githubusercontent.com/fengziadmin/x-claude-block/main/install.sh | sh
 ```
 
-**Windows 10 / 11**（PowerShell）
+Windows 10 / 11（PowerShell 复制一行）：
 
 ```powershell
-git clone https://github.com/fengziadmin/x-claude-block.git
-cd x-claude-block
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+irm https://raw.githubusercontent.com/fengziadmin/x-claude-block/main/install.ps1 | iex
 ```
+
+也可以先 `git clone` 仓库，再运行 `./install.sh` 或 `.\install.ps1`。需要 Python 3.9+。
+
+给 Claude Code 的一句话提示词：
+
+> 请运行 `curl -fsSL https://raw.githubusercontent.com/fengziadmin/x-claude-block/main/install.sh | sh` 安装 ClaudeLock，安装完成后运行 `claudelock status` 并确认状态为 `OK`。
 
 安装脚本会自动完成：
 
