@@ -210,6 +210,23 @@ def _background_options() -> dict:
     return {"start_new_session": True}
 
 
+def _await_first_verdict(control_url: str, timeout: float = 12.0) -> Optional[dict]:
+    """Wait for the first probe result so ``start`` and ``launch`` can run back-to-back."""
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            code, snap = _api(control_url, "GET", "/status", timeout=2.0)
+        except ApiError:
+            return last
+        if code == 200:
+            last = snap
+            if snap.get("state") != "verifying":
+                return snap
+        time.sleep(0.25)
+    return last
+
+
 def cmd_start(args: argparse.Namespace) -> int:
     cfg = _load_cfg(args, create=True)
     record = read_pid() or {}
@@ -268,18 +285,31 @@ def cmd_start(args: argparse.Namespace) -> int:
             process.kill()
             process.wait()
         return 1
+    if cfg.arm_on_start and snap.get("state") == "verifying":
+        snap = _await_first_verdict(
+            record.get("control") or cfg.control_url,
+            timeout=max(12.0, cfg.probes.timeout_seconds + 6.0),
+        ) or snap
+
     print(C.green("ClaudeLock 已启动") + "（pid %d）" % process.pid)
     print("  代理:      %s" % record["proxy"])
     print("  控制台:    %s" % record["control"])
     print("  配置文件:  %s" % _config_path(args))
     print("  控制令牌:  %s" % os.path.join(util.home_dir(), "control.token"))
     print("  日志:      %s" % logfile_path)
-    print("  停止:      claudelock stop")
+    print("  停止:      在同一路径把 start 换成 stop")
     verdict = snap.get("verdict") or {}
-    if snap.get("state") == "ok":
+    state = snap.get("state")
+    if state == "ok":
         print(C.green("  当前网络已通过锁定校验：%s" % (verdict.get("reason") or "")))
+        print("  下一步：Claude Code 在项目目录运行 launch；Claude Desktop 把系统代理设为 %s。" % cfg.proxy_url)
+    elif state == "blocked":
+        print(C.yellow("  已启动，但当前网络不满足锁定策略：%s" % (verdict.get("reason") or "")))
+        print("  launch 会拒绝启动 Claude。修正网络或 ~/.claudelock/config.json 后重启 guard。")
+    elif state == "verifying":
+        print(C.yellow("  已启动，首次出口校验尚未完成。等 3–6 秒后运行 status 确认 OK，再 launch。"))
     else:
-        print(C.yellow("  注意：当前状态 %s —— %s" % (snap.get("state"), verdict.get("reason") or "首次验证中")))
+        print(C.yellow("  注意：当前状态 %s —— %s" % (state, verdict.get("reason") or "尚未通过校验")))
     return 0
 
 

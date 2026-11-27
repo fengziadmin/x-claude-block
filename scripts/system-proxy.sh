@@ -41,7 +41,7 @@ case "$ACTION" in
     ;;
   on)
     echo "Enabling system HTTP/HTTPS proxy -> $HOST:$PORT"
-    echo "Make sure the guard is running: claudelock start"
+    echo "Make sure the guard is running first (Claude Code: start command; desktop-only: python3 -I plugins/claudelock/entry.py start)"
     while IFS= read -r svc; do
       run sudo networksetup -setwebproxy "\"$svc\"" "$HOST" "$PORT"
       run sudo networksetup -setsecurewebproxy "\"$svc\"" "$HOST" "$PORT"

@@ -33,6 +33,14 @@ class PluginTest(unittest.TestCase):
             decision = json.loads(result.stdout)["hookSpecificOutput"]
             self.assertEqual(decision["permissionDecision"], "deny")
 
+    def test_await_first_verdict_waits_past_verifying(self):
+        with mock.patch.object(cli, "_api", side_effect=[
+            (200, {"state": "verifying"}),
+            (200, {"state": "ok", "verdict": {}}),
+        ]), mock.patch.object(cli.time, "sleep"):
+            snap = cli._await_first_verdict("http://127.0.0.1:1", timeout=2)
+        self.assertEqual(snap["state"], "ok")
+
     def test_launch_checks_live_guard_and_forwards_arguments(self):
         with tempfile.TemporaryDirectory() as directory:
             config = str(Path(directory) / "custom.json")
