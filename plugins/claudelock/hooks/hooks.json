@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|WebFetch|WebSearch|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${user_config.python}",
+            "timeout": 10,
+            "args": [
+              "-IB",
+              "-X",
+              "utf8",
+              "${CLAUDE_PLUGIN_ROOT}/entry.py",
+              "preflight"
+            ],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

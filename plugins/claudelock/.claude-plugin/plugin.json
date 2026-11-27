@@ -1,0 +1,18 @@
+{
+  "name": "claudelock",
+  "version": "1.1.0",
+  "description": "Check network tools against the ClaudeLock proxy and inspect the local guard.",
+  "author": {
+    "name": "ClaudeLock"
+  },
+  "license": "MIT",
+  "userConfig": {
+    "python": {
+      "type": "string",
+      "title": "Python 3 executable",
+      "description": "Python 3.9+ executable name or absolute path. On Windows, select python.exe if python3 is unavailable.",
+      "default": "python3",
+      "required": true
+    }
+  }
+}

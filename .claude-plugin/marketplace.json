@@ -1,0 +1,12 @@
+{
+  "name": "claudelock-tools",
+  "description": "ClaudeLock network egress protection for Claude Code.",
+  "owner": { "name": "ClaudeLock" },
+  "plugins": [
+    {
+      "name": "claudelock",
+      "source": "./plugins/claudelock",
+      "description": "Guard Claude Code network tools with the local ClaudeLock egress proxy."
+    }
+  ]
+}

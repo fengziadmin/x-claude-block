@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "mode": "strict",
+  "arm_on_start": true,
+  "log_level": "INFO",
+  "tunnel_revalidate_seconds": 8,
+  "event_buffer": 500,
+  "expected": {
+    "countries": [
+      "CA"
+    ],
+    "blocked_countries": [
+      "CN",
+      "HK",
+      "MO",
+      "KP",
+      "IR",
+      "RU",
+      "BY"
+    ],
+    "asns": [],
+    "blocked_asns": [],
+    "org_contains": [],
+    "ip_prefixes": [],
+    "wifi_ssids": [
+      "Canada"
+    ],
+    "interfaces": [],
+    "require_wifi": false,
+    "dns_servers": []
+  },
+  "probes": {
+    "quorum": 2,
+    "timeout_seconds": 6,
+    "interval_seconds": 5,
+    "ttl_seconds": 12,
+    "require_ip_agreement": true,
+    "fail_closed": true,
+    "max_body_bytes": 65536,
+    "endpoints": [
+      {
+        "name": "cloudflare",
+        "url": "https://www.cloudflare.com/cdn-cgi/trace",
+        "parser": "cloudflare_trace",
+        "family": "ipv4",
+        "enabled": true
+      },
+      {
+        "name": "ipwho",
+        "url": "https://ipwho.is/",
+        "parser": "ipwho",
+        "family": "ipv4",
+        "enabled": true
+      },
+      {
+        "name": "ipify",
+        "url": "https://api.ipify.org?format=json",
+        "parser": "ipify",
+        "family": "ipv4",
+        "enabled": true
+      }
+    ]
+  },
+  "proxy": {
+    "host": "127.0.0.1",
+    "port": 8787,
+    "allow_domains": [],
+    "block_domains": [],
+    "block_private_targets": true,
+    "force_ipv4": true,
+    "connect_timeout_seconds": 8,
+    "header_timeout_seconds": 15,
+    "idle_timeout_seconds": 300,
+    "max_tunnel_seconds": 1800
+  },
+  "control": {
+    "host": "127.0.0.1",
+    "port": 8788
+  }
+}
